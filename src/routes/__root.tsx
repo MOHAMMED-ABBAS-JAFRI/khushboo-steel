@@ -81,6 +81,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "theme-color", content: "#0b0b0c" },
       { title: "Khushboo Steel | Construction Steel, Retail & Wholesale" },
       { name: "description", content: "TMT bars, angles, channels, pipes, round and square bars, wires and nails at fair prices. Retail and wholesale steel supply." },
       { name: "author", content: "Khushboo Steel" },

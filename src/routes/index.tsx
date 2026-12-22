@@ -49,19 +49,59 @@ function getWhatsAppUrl(item?: string) {
   return WHATSAPP_BASE + encodeURIComponent(text);
 }
 
+const SITE_URL = "https://khushboosteel.in";
+const SITE_TITLE = "Khushboo Steel | Construction Steel, Retail & Wholesale in Narol, Ahmedabad";
 const DESCRIPTION =
   "TMT bars, angles, channels, pipes, round and square bars, wires and nails. Quality steel at fair prices, for retail and wholesale buyers in Narol, Ahmedabad.";
+
+const LOCAL_BUSINESS_JSON_LD = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "LocalBusiness",
+  name: "Khushboo Steel",
+  url: `${SITE_URL}/`,
+  logo: `${SITE_URL}/favicon.png`,
+  image: `${SITE_URL}/favicon.png`,
+  description: DESCRIPTION,
+  telephone: "+918686721414",
+  email: EMAIL,
+  address: {
+    "@type": "PostalAddress",
+    addressLocality: "Narol, Ahmedabad",
+    addressRegion: "Gujarat",
+    addressCountry: "IN",
+  },
+  areaServed: "Ahmedabad",
+  openingHoursSpecification: [
+    {
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+      opens: "09:00",
+      closes: "18:00",
+    },
+  ],
+  sameAs: [MAPS_URL],
+});
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Khushboo Steel | Construction Steel, Retail & Wholesale" },
+      { title: SITE_TITLE },
       { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Khushboo Steel | Construction Steel, Retail & Wholesale" },
+      { name: "robots", content: "index, follow" },
+      { property: "og:site_name", content: "Khushboo Steel" },
+      { property: "og:locale", content: "en_IN" },
+      { property: "og:url", content: `${SITE_URL}/` },
+      { property: "og:title", content: SITE_TITLE },
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
+      { property: "og:image", content: `${SITE_URL}/favicon.png` },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: SITE_TITLE },
+      { name: "twitter:description", content: DESCRIPTION },
+      { name: "twitter:image", content: `${SITE_URL}/favicon.png` },
     ],
+    links: [{ rel: "canonical", href: `${SITE_URL}/` }],
+    scripts: [{ type: "application/ld+json", children: LOCAL_BUSINESS_JSON_LD }],
   }),
   component: Index,
 });
