@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
@@ -15,21 +15,21 @@ function scaleUV(geometry: THREE.BufferGeometry, u: number, v: number) {
   return geometry;
 }
 
-function extrudeAlongX(shape: THREE.Shape, length = LENGTH, bevel = 0.006) {
+function extrudeAlongX(shape: THREE.Shape, length = LENGTH, bevel = 0.006, curveSegments = 16) {
   const geometry = new THREE.ExtrudeGeometry(shape, {
     depth: length,
     bevelEnabled: bevel > 0,
     bevelSize: bevel,
     bevelThickness: bevel,
-    bevelSegments: 2,
-    curveSegments: 48,
+    bevelSegments: 1,
+    curveSegments,
   });
   geometry.center();
   geometry.rotateY(Math.PI / 2);
   return geometry;
 }
 
-function cylinderAlongX(r: number, length: number, segments = 40) {
+function cylinderAlongX(r: number, length: number, segments = 20) {
   const geometry = new THREE.CylinderGeometry(r, r, length, segments);
   scaleUV(geometry, Math.PI * 2 * r, length);
   geometry.rotateZ(Math.PI / 2);
@@ -37,15 +37,14 @@ function cylinderAlongX(r: number, length: number, segments = 40) {
 }
 
 /** Ribbed TMT bar: two long ribs and inclined crescent ribs on each face. */
-export function tmtGeometry(length = LENGTH, r = 0.075) {
-  const core = new THREE.CylinderGeometry(r, r, length, 22);
+export function tmtGeometry(length = LENGTH, r = 0.075, pitch = 0.105) {
+  const core = new THREE.CylinderGeometry(r, r, length, 12);
   scaleUV(core, Math.PI * 2 * r, length);
   const parts: THREE.BufferGeometry[] = [core];
-  const pitch = 0.078;
   const count = Math.floor((length - 0.06) / pitch);
   for (let i = 0; i < count; i++) {
     for (const side of [0, 1]) {
-      const rib = new THREE.TorusGeometry(r + 0.001, 0.0105, 4, 8, Math.PI * 0.84);
+      const rib = new THREE.TorusGeometry(r + 0.001, 0.0115, 3, 6, Math.PI * 0.84);
       rib.rotateX(Math.PI / 2);
       rib.rotateY(Math.PI * 0.42 + side * Math.PI);
       rib.rotateX(side === 0 ? 0.5 : -0.5);
@@ -59,6 +58,7 @@ export function tmtGeometry(length = LENGTH, r = 0.075) {
     parts.push(seam);
   }
   const merged = mergeGeometries(parts);
+  for (const p of parts) p.dispose();
   merged.rotateZ(Math.PI / 2);
   return merged;
 }
@@ -114,7 +114,7 @@ function pipeGeometry(outer = 0.2, wall = 0.018) {
   const hole = new THREE.Path();
   hole.absarc(0, 0, outer - wall, 0, Math.PI * 2, true);
   shape.holes.push(hole);
-  return extrudeAlongX(shape, LENGTH, 0);
+  return extrudeAlongX(shape, LENGTH, 0, 20);
 }
 
 function squareBarGeometry(side = 0.2) {
@@ -150,38 +150,43 @@ class CoilCurve extends THREE.Curve<THREE.Vector3> {
 }
 
 function coilGeometry() {
-  const turns = 64;
-  const strand = new THREE.TubeGeometry(new CoilCurve(turns), turns * 44, 0.0125, 6);
+  const turns = 40;
+  const strand = new THREE.TubeGeometry(new CoilCurve(turns), turns * 20, 0.014, 5);
   scaleUV(strand, turns * 4.5, 0.08);
   const parts: THREE.BufferGeometry[] = [strand];
   // Wire ties that hold the coil together.
   for (let i = 0; i < 4; i++) {
-    const tie = new THREE.TorusGeometry(0.175, 0.011, 6, 20);
+    const tie = new THREE.TorusGeometry(0.175, 0.011, 5, 14);
     tie.scale(0.72, 1, 1);
     tie.translate(0.72, 0, 0);
     tie.rotateY((i / 4) * Math.PI * 2 + 0.4);
     parts.push(tie);
   }
-  return mergeGeometries(parts);
+  const merged = mergeGeometries(parts);
+  for (const p of parts) p.dispose();
+  return merged;
 }
 
 function nailGeometry() {
   const r = 0.02;
-  const shank = new THREE.CylinderGeometry(r, r, 0.92, 12);
+  const shank = new THREE.CylinderGeometry(r, r, 0.92, 8);
   scaleUV(shank, Math.PI * 2 * r, 0.92);
   const point = new THREE.ConeGeometry(r, 0.085, 4);
   point.rotateX(Math.PI);
   point.translate(0, -0.5025, 0);
-  const head = new THREE.CylinderGeometry(0.056, 0.05, 0.016, 20);
+  const head = new THREE.CylinderGeometry(0.056, 0.05, 0.016, 12);
   head.translate(0, 0.468, 0);
   const merged = mergeGeometries([shank, point, head]);
+  shank.dispose();
+  point.dispose();
+  head.dispose();
   merged.translate(0, 0.02, 0);
   return merged;
 }
 
 /** Tie wire or strap shaped to hug a hexagonal bundle. */
 function strapGeometry(radius: number, thickness: number) {
-  const g = new THREE.TorusGeometry(radius, thickness, 6, 6);
+  const g = new THREE.TorusGeometry(radius, thickness, 5, 6);
   g.rotateY(Math.PI / 2);
   return g;
 }
@@ -198,6 +203,17 @@ const builders: Record<ProductId, () => THREE.BufferGeometry> = {
   wire: coilGeometry,
   nails: nailGeometry,
 };
+
+const geometryCache = new Map<ProductId, THREE.BufferGeometry>();
+
+function getProductGeometry(id: ProductId): THREE.BufferGeometry {
+  let g = geometryCache.get(id);
+  if (!g) {
+    g = builders[id]();
+    geometryCache.set(id, g);
+  }
+  return g;
+}
 
 const finishOf: Record<ProductId, Finish> = {
   tmt: "scale",
@@ -258,8 +274,47 @@ type Placement = {
   rotation?: [number, number, number];
 };
 
+/** Renders many copies of one geometry in a single draw call. */
+function InstancedGroup({
+  geometry,
+  placements,
+  finish,
+  doubleSide,
+}: {
+  geometry: THREE.BufferGeometry;
+  placements: Placement[];
+  finish: Finish;
+  doubleSide?: boolean;
+}) {
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+
+  useLayoutEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < placements.length; i++) {
+      const p = placements[i];
+      if (!p) continue;
+      dummy.position.set(...(p.position ?? [0, 0, 0]));
+      dummy.rotation.set(...(p.rotation ?? [0, 0, 0]));
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingBox();
+    mesh.computeBoundingSphere();
+  }, [placements]);
+
+  return (
+    <instancedMesh ref={meshRef} args={[geometry, undefined, placements.length]} frustumCulled={false}>
+      <SteelMaterial finish={finish} {...(doubleSide ? { doubleSide } : {})} />
+    </instancedMesh>
+  );
+}
+
 export function SteelPiece({ id, position, rotation }: { id: ProductId } & Placement) {
-  const geometry = useMemo(() => builders[id](), [id]);
+  const geometry = useMemo(() => getProductGeometry(id), [id]);
   return (
     <mesh geometry={geometry} position={position ?? [0, 0, 0]} rotation={rotation ?? [0, 0, 0]}>
       <SteelMaterial finish={finishOf[id]} doubleSide={id === "pipes"} />
@@ -282,7 +337,7 @@ function hexPack(rows: number[], spacing: number): Array<[number, number, number
   return out;
 }
 
-/** A strapped hexagonal bundle of one bar geometry. */
+/** A strapped hexagonal bundle of one bar geometry, rendered with instancing. */
 export function Bundle({
   geometry,
   finish,
@@ -302,21 +357,26 @@ export function Bundle({
   doubleSide?: boolean;
   strap?: "wire" | "band";
 }) {
-  const positions = useMemo(() => hexPack(rows, spacing), [rows, spacing]);
+  const placements = useMemo<Placement[]>(
+    () => hexPack(rows, spacing).map((position) => ({ position })),
+    [rows, spacing],
+  );
   const strapGeo = useMemo(() => {
     const ring = ((rows.length - 1) / 2) * spacing + barRadius * 1.16;
     return strapGeometry(ring + 0.008, strap === "band" ? 0.016 : 0.009);
   }, [rows, spacing, barRadius, strap]);
-  const ties = [-0.34, 0.34].map((f) => f * length);
+  const ties = useMemo(() => [-0.34, 0.34].map((f) => f * length), [length]);
+  const strapScale: [number, number, number] = strap === "band" ? [3, 1, 1] : [1, 1, 1];
   return (
     <group>
-      {positions.map((p, i) => (
-        <mesh key={i} geometry={geometry} position={p}>
-          <SteelMaterial finish={finish} {...(doubleSide ? { doubleSide } : {})} />
-        </mesh>
-      ))}
+      <InstancedGroup
+        geometry={geometry}
+        placements={placements}
+        finish={finish}
+        {...(doubleSide ? { doubleSide } : {})}
+      />
       {ties.map((x) => (
-        <mesh key={x} geometry={strapGeo} position={[x, 0, 0]} scale={strap === "band" ? [3, 1, 1] : [1, 1, 1]}>
+        <mesh key={x} geometry={strapGeo} position={[x, 0, 0]} scale={strapScale}>
           <meshStandardMaterial color="#1f2124" metalness={0.9} roughness={0.55} />
         </mesh>
       ))}
@@ -325,7 +385,25 @@ export function Bundle({
 }
 
 const TMT_ROWS = [3, 4, 5, 4, 3];
+const ROUND_ROWS = [3, 4, 3];
 const SEVEN = [2, 3, 2];
+
+const SQUARE_PLACEMENTS: Placement[] = [0, 1, 2].flatMap((row) =>
+  [-1.5, -0.5, 0.5, 1.5].map((col) => ({
+    position: [0, row * 0.206, col * 0.206] as [number, number, number],
+  })),
+);
+
+const ANGLE_PLACEMENTS: Placement[] = [-0.4, 0.4].flatMap((z) =>
+  [0, 1, 2, 3].map((n) => ({
+    position: [0, n * 0.092, z] as [number, number, number],
+    rotation: [(-3 * Math.PI) / 4, 0, 0] as [number, number, number],
+  })),
+);
+
+const CHANNEL_PLACEMENTS: Placement[] = [-0.48, -0.16, 0.16, 0.48].map((z) => ({
+  position: [0, 0, z] as [number, number, number],
+}));
 
 function scatter(count: number): Placement[] {
   // Fixed pseudo-random pile so the heap looks the same on every visit.
@@ -352,52 +430,57 @@ const NAILS = scatter(58);
 
 /** The showroom arrangement for one product. */
 export function ProductModel({ id }: { id: ProductId }): ReactNode {
-  const geometry = useMemo(() => builders[id](), [id]);
+  const geometry = useMemo(() => getProductGeometry(id), [id]);
   switch (id) {
     case "tmt":
       return (
-        <Bundle geometry={geometry} finish="scale" rows={TMT_ROWS} spacing={0.176} barRadius={0.086} length={LENGTH} />
+        <Bundle
+          key={id}
+          geometry={geometry}
+          finish="scale"
+          rows={TMT_ROWS}
+          spacing={0.176}
+          barRadius={0.086}
+          length={LENGTH}
+        />
       );
     case "pipes":
       return (
-        <Bundle geometry={geometry} finish="galv" rows={SEVEN} spacing={0.404} barRadius={0.2} length={LENGTH} strap="band" doubleSide />
+        <Bundle
+          key={id}
+          geometry={geometry}
+          finish="galv"
+          rows={SEVEN}
+          spacing={0.404}
+          barRadius={0.2}
+          length={LENGTH}
+          strap="band"
+          doubleSide
+        />
       );
     case "round":
       return (
-        <Bundle geometry={geometry} finish="bright" rows={[3, 4, 3]} spacing={0.223} barRadius={0.11} length={LENGTH} strap="band" />
+        <Bundle
+          key={id}
+          geometry={geometry}
+          finish="bright"
+          rows={ROUND_ROWS}
+          spacing={0.223}
+          barRadius={0.11}
+          length={LENGTH}
+          strap="band"
+        />
       );
     case "square":
-      return [0, 1, 2].flatMap((row) =>
-        [-1.5, -0.5, 0.5, 1.5].map((col) => (
-          <SteelPiece key={`${row}:${col}`} id="square" position={[0, row * 0.206, col * 0.206]} />
-        )),
-      );
+      return <InstancedGroup key={id} geometry={geometry} placements={SQUARE_PLACEMENTS} finish="scale" />;
     case "angles":
-      return [-0.4, 0.4].flatMap((z) =>
-        [0, 1, 2, 3].map((n) => (
-          <SteelPiece
-            key={`${z}:${n}`}
-            id="angles"
-            position={[0, n * 0.092, z]}
-            rotation={[(-3 * Math.PI) / 4, 0, 0]}
-          />
-        )),
-      );
+      return <InstancedGroup key={id} geometry={geometry} placements={ANGLE_PLACEMENTS} finish="scale" />;
     case "channels":
-      return [-0.48, -0.16, 0.16, 0.48].map((z) => (
-        <SteelPiece key={z} id="channels" position={[0, 0, z]} />
-      ));
+      return <InstancedGroup key={id} geometry={geometry} placements={CHANNEL_PLACEMENTS} finish="scale" />;
     case "wire":
-      return <SteelPiece id="wire" />;
+      return <SteelPiece key={id} id="wire" />;
     case "nails":
-      return NAILS.map((n, i) => (
-        <SteelPiece
-          key={i}
-          id="nails"
-          position={n.position ?? [0, 0, 0]}
-          rotation={n.rotation ?? [0, 0, 0]}
-        />
-      ));
+      return <InstancedGroup key={id} geometry={geometry} placements={NAILS} finish="bright" />;
   }
 }
 

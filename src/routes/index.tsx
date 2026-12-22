@@ -219,9 +219,8 @@ function Hero() {
         aria-hidden="true"
       />
       <div
-        className="pointer-events-none absolute inset-0 transition-[transform,opacity,filter] duration-150 ease-out will-change-transform"
+        className="pointer-events-none absolute inset-0 transition-[transform,opacity] duration-150 ease-out will-change-transform"
         style={{
-          filter: heroBlur > 0.1 ? `blur(${heroBlur.toFixed(2)}px)` : undefined,
           opacity: heroOpacity,
           transform: `scale(${heroScale.toFixed(4)})`,
         }}

@@ -1,6 +1,6 @@
 import { ContactShadows, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
 import type { ProductId } from "@/lib/products";
@@ -19,14 +19,17 @@ function Stage({ id }: { id: ProductId }) {
     const o = outer.current;
     const g = inner.current;
     if (!o || !g) return;
+    o.position.set(0, FLOOR, 0);
     o.scale.setScalar(1);
     o.rotation.y = 0;
     g.position.y = 0;
     o.updateWorldMatrix(true, true);
     const box = new THREE.Box3().setFromObject(g);
-    g.position.y = FLOOR - box.min.y - o.position.y;
-    o.scale.setScalar(0.9);
-    o.rotation.y = -0.5;
+    if (Number.isFinite(box.min.y)) {
+      g.position.y = FLOOR - box.min.y;
+    }
+    o.scale.setScalar(0.94);
+    o.rotation.y = 0;
   }, [id]);
 
   useFrame((_, delta) => {
@@ -50,7 +53,7 @@ function Floor() {
   const t = useMemo(() => getSteelTextures(), []);
   return (
     <mesh rotation-x={-Math.PI / 2} position={[0, FLOOR - 0.004, 0]}>
-      <circleGeometry args={[5.5, 64]} />
+      <circleGeometry args={[5.5, 32]} />
       <meshStandardMaterial
         map={t.floorColor}
         alphaMap={t.floorAlpha}
@@ -64,11 +67,29 @@ function Floor() {
 }
 
 export default function ProductViewer({ id }: { id: ProductId }) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
+  const [inView, setInView] = useState(true);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) setInView(entry.isIntersecting);
+      },
+      { rootMargin: "150px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <div className="absolute inset-0" data-scene-ready={ready ? "" : undefined}>
+    <div ref={containerRef} className="absolute inset-0" data-scene-ready={ready ? "" : undefined}>
       <Canvas
-        dpr={[1, 2]}
+        frameloop={inView ? "always" : "never"}
+        dpr={[1, 1.5]}
         camera={{ position: [3.6, 1.5, 4.4], fov: 30 }}
         gl={{ antialias: true, alpha: true }}
         style={{ touchAction: "pan-y" }}
@@ -78,12 +99,14 @@ export default function ProductViewer({ id }: { id: ProductId }) {
         <Floor />
         <Stage id={id} />
         <ContactShadows
+          key={id}
+          frames={1}
           position={[0, FLOOR, 0]}
           opacity={0.8}
           scale={9}
-          blur={2.2}
+          blur={2.4}
           far={2.4}
-          resolution={512}
+          resolution={256}
         />
         <OrbitControls
           target={[0, -0.45, 0]}

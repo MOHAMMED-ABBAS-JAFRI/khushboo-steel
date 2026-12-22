@@ -21,7 +21,7 @@ function paint(size: number, draw: (ctx: CanvasRenderingContext2D, size: number)
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.anisotropy = 8;
+  texture.anisotropy = 4;
   return texture;
 }
 
@@ -39,13 +39,20 @@ function blobs(
     const y = rand() * size;
     const r = radius[0] + rand() * (radius[1] - radius[0]);
     const color = colors[Math.floor(rand() * colors.length)] ?? "#000";
-    // Draw wrapped copies so the map tiles without seams.
-    for (const dx of [-size, 0, size]) {
-      for (const dy of [-size, 0, size]) {
+    // Only wrap across edges the blob actually touches so the map tiles without seams.
+    const xs = [0];
+    if (x - r < 0) xs.push(size);
+    if (x + r > size) xs.push(-size);
+    const ys = [0];
+    if (y - r < 0) ys.push(size);
+    if (y + r > size) ys.push(-size);
+    const a = alpha * (0.4 + rand() * 0.6);
+    for (const dx of xs) {
+      for (const dy of ys) {
         const g = ctx.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
         g.addColorStop(0, color);
         g.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.globalAlpha = alpha * (0.4 + rand() * 0.6);
+        ctx.globalAlpha = a;
         ctx.fillStyle = g;
         ctx.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
       }
@@ -113,43 +120,43 @@ let cache: SteelTextures | undefined;
 export function getSteelTextures(): SteelTextures {
   if (cache) return cache;
 
-  const scaleColor = paint(512, (ctx, s) => {
+  const scaleColor = paint(256, (ctx, s) => {
     const r = rng(11);
     ctx.fillStyle = "#565b62";
     ctx.fillRect(0, 0, s, s);
-    blobs(ctx, s, r, 90, [30, 110], ["#2f343b", "#3b4450", "#6a7078", "#454a52"], 0.5);
-    blobs(ctx, s, r, 40, [8, 34], ["#6b4a36", "#5a3f30", "#7a5a44"], 0.28);
-    streaks(ctx, s, r, 900, [40, 150], 0.22);
-    speckle(ctx, s, r, 9000, ["#23272c", "#8a9199", "#6d5140"], 0.5);
+    blobs(ctx, s, r, 48, [16, 56], ["#2f343b", "#3b4450", "#6a7078", "#454a52"], 0.5);
+    blobs(ctx, s, r, 22, [4, 18], ["#6b4a36", "#5a3f30", "#7a5a44"], 0.28);
+    streaks(ctx, s, r, 420, [40, 150], 0.22);
+    speckle(ctx, s, r, 2400, ["#23272c", "#8a9199", "#6d5140"], 0.5);
   });
   scaleColor.colorSpace = THREE.SRGBColorSpace;
 
-  const scaleRough = paint(512, (ctx, s) => {
+  const scaleRough = paint(256, (ctx, s) => {
     const r = rng(11);
     ctx.fillStyle = "#b4b4b4";
     ctx.fillRect(0, 0, s, s);
-    blobs(ctx, s, r, 90, [30, 110], ["#f0f0f0", "#808080", "#d8d8d8", "#6a6a6a"], 0.55);
-    streaks(ctx, s, r, 900, [70, 230], 0.25);
-    speckle(ctx, s, r, 9000, ["#ffffff", "#505050"], 0.5);
+    blobs(ctx, s, r, 48, [16, 56], ["#f0f0f0", "#808080", "#d8d8d8", "#6a6a6a"], 0.55);
+    streaks(ctx, s, r, 420, [70, 230], 0.25);
+    speckle(ctx, s, r, 2400, ["#ffffff", "#505050"], 0.5);
   });
 
-  const brushed = paint(512, (ctx, s) => {
+  const brushed = paint(256, (ctx, s) => {
     const r = rng(23);
     ctx.fillStyle = "#8c8c8c";
     ctx.fillRect(0, 0, s, s);
-    streaks(ctx, s, r, 5200, [50, 215], 0.3);
-    blobs(ctx, s, r, 26, [40, 120], ["#b8b8b8", "#6e6e6e"], 0.25);
+    streaks(ctx, s, r, 1600, [50, 215], 0.3);
+    blobs(ctx, s, r, 16, [20, 60], ["#b8b8b8", "#6e6e6e"], 0.25);
   });
 
-  const galvColor = paint(512, (ctx, s) => {
+  const galvColor = paint(256, (ctx, s) => {
     const r = rng(37);
     ctx.fillStyle = "#b9bfc5";
     ctx.fillRect(0, 0, s, s);
     // Spangle: overlapping crystalline flakes.
-    for (let i = 0; i < 700; i++) {
+    for (let i = 0; i < 260; i++) {
       const x = r() * s;
       const y = r() * s;
-      const size = 10 + r() * 34;
+      const size = 6 + r() * 18;
       const v = Math.round(150 + r() * 95);
       ctx.globalAlpha = 0.16 + r() * 0.2;
       ctx.fillStyle = `rgb(${v},${v + 3},${v + 8})`;
@@ -168,29 +175,29 @@ export function getSteelTextures(): SteelTextures {
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-    streaks(ctx, s, r, 500, [120, 240], 0.12);
+    streaks(ctx, s, r, 240, [120, 240], 0.12);
   });
   galvColor.colorSpace = THREE.SRGBColorSpace;
 
-  const galvRough = paint(512, (ctx, s) => {
+  const galvRough = paint(256, (ctx, s) => {
     const r = rng(41);
     ctx.fillStyle = "#909090";
     ctx.fillRect(0, 0, s, s);
-    blobs(ctx, s, r, 160, [10, 40], ["#d0d0d0", "#585858"], 0.4);
-    streaks(ctx, s, r, 700, [70, 210], 0.2);
+    blobs(ctx, s, r, 72, [6, 22], ["#d0d0d0", "#585858"], 0.4);
+    streaks(ctx, s, r, 320, [70, 210], 0.2);
   });
 
-  const floorColor = paint(512, (ctx, s) => {
+  const floorColor = paint(256, (ctx, s) => {
     const r = rng(53);
     ctx.fillStyle = "#3a3a3b";
     ctx.fillRect(0, 0, s, s);
-    blobs(ctx, s, r, 120, [20, 120], ["#2a2a2b", "#4b4b4c", "#343331"], 0.4);
-    speckle(ctx, s, r, 16000, ["#1c1c1c", "#6a6a6a", "#55524c"], 0.5);
+    blobs(ctx, s, r, 56, [12, 60], ["#2a2a2b", "#4b4b4c", "#343331"], 0.4);
+    speckle(ctx, s, r, 4000, ["#1c1c1c", "#6a6a6a", "#55524c"], 0.5);
   });
   floorColor.colorSpace = THREE.SRGBColorSpace;
   floorColor.repeat.set(4, 4);
 
-  const floorAlpha = paint(256, (ctx, s) => {
+  const floorAlpha = paint(128, (ctx, s) => {
     const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
     g.addColorStop(0, "#fff");
     g.addColorStop(0.45, "#bbb");

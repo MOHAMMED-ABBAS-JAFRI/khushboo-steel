@@ -7,7 +7,7 @@ export function StudioLights() {
       <ambientLight intensity={0.25} />
       <directionalLight position={[4, 7, 5]} intensity={1.6} color="#fff6ea" />
       <directionalLight position={[-5, 3, -4]} intensity={0.5} color="#dfe8ff" />
-      <Environment resolution={256}>
+      <Environment resolution={128}>
         <color attach="background" args={["#141516"]} />
         {/* Large overhead softbox */}
         <Lightformer intensity={4} position={[0, 7, 1]} rotation-x={Math.PI / 2} scale={[14, 8, 1]} />

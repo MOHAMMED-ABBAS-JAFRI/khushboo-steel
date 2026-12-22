@@ -4,20 +4,23 @@ import * as THREE from "three";
 
 import { Bundle, StudioLights, tmtGeometry } from "./SteelModels";
 
-const BAR_LENGTH = 9;
+const BAR_LENGTH = 7.8;
+const HERO_ROWS = [3, 4, 5, 4, 3];
 
 /** One strapped bundle of TMT bars running back into the dark, like a product photograph. */
 function BundleShot() {
   const group = useRef<THREE.Group>(null);
   const pointer = useRef({ x: 0, y: 0 });
-  const geometry = useMemo(() => tmtGeometry(BAR_LENGTH), []);
+  const geometry = useMemo(() => tmtGeometry(BAR_LENGTH, 0.075, 0.115), []);
+
+  useEffect(() => () => geometry.dispose(), [geometry]);
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       pointer.current.x = (e.clientX / window.innerWidth) * 2 - 1;
       pointer.current.y = (e.clientY / window.innerHeight) * 2 - 1;
     };
-    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointermove", onMove, { passive: true });
     return () => window.removeEventListener("pointermove", onMove);
   }, []);
 
@@ -34,21 +37,39 @@ function BundleShot() {
       <Bundle
         geometry={geometry}
         finish="scale"
-        rows={[3, 4, 5, 4, 3]}
+        rows={HERO_ROWS}
         spacing={0.176}
         barRadius={0.086}
-        length={BAR_LENGTH * 0.62}
+        length={BAR_LENGTH * 0.68}
       />
     </group>
   );
 }
 
 export default function HeroScene() {
+  const containerRef = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
+  const [inView, setInView] = useState(true);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) setInView(entry.isIntersecting);
+      },
+      { rootMargin: "100px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <div className="absolute inset-0" data-scene-ready={ready ? "" : undefined}>
+    <div ref={containerRef} className="absolute inset-0" data-scene-ready={ready ? "" : undefined}>
       <Canvas
-        dpr={[1, 2]}
+        frameloop={inView ? "always" : "never"}
+        dpr={[1, 1.5]}
         camera={{ position: [0, 0.35, 5], fov: 30 }}
         gl={{ antialias: true, alpha: true }}
         style={{ pointerEvents: "none" }}
